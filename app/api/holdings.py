@@ -101,7 +101,7 @@ def add_holding():
 
     Semantics:
       - New (symbol, market): plain INSERT into holdings.
-      - Existing (symbol, market): UPDATE with weighted-avg cost (补仓).
+      - Existing (symbol, market): UPDATE with weighted-avg cost (top-up).
       - Always emits one `transactions` row for the delta_qty /
         delta_price the user just submitted, so day-P&L math (which
         reads the transactions ledger) sees the trade.
@@ -193,7 +193,7 @@ def add_holding():
                     quantity, price, fee, currency, notes)
                    VALUES (?, ?, ?, ?, 'buy', ?, ?, 0, ?, ?)""",
                 (trade_date, symbol, name, market, delta_qty, delta_price,
-                 currency, "auto: 加持仓"),
+                 currency, "auto: top-up"),
             )
             conn.commit()
     except Exception as e:

@@ -106,8 +106,8 @@ POCKET_TICKER_MAP = {
 
 def fetch_asx_ticker(ticker: str) -> dict | None:
     """Return {"last": ..., "prev_close": ...} or None on failure."""
-    import yfinance as yf
     try:
+        import yfinance as yf
         t = yf.Ticker(ticker)
         info = t.fast_info
         last = float(getattr(info, "last_price", None) or info["last_price"])
@@ -236,9 +236,9 @@ def fetch_yahoo_ticker(market: str, symbol: str) -> dict | None:
     asx_pocket holdings. Network / data failures are caught and
     reported as None so the refresh loop continues for other rows.
     """
-    import yfinance as yf
     yf_sym = _yf_ticker_for(market, symbol)
     try:
+        import yfinance as yf
         t = yf.Ticker(yf_sym)
         info = t.fast_info
         last = float(getattr(info, "last_price", None) or info["last_price"])
@@ -484,5 +484,8 @@ def refresh_all() -> dict[str, Any]:
                 )
             conn.commit()
         summary.append({"market": "fx", "status": "ok", "pairs": fx})
+
+    from ..demo import reprice
+    reprice()
 
     return {"refreshed_at": now, "items": summary}

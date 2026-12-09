@@ -69,17 +69,17 @@ def summary():
 
 @bp.get("/pool")
 def pool():
-    """资金池快照 — mirrors the frontend's poolTotal() so AI assistants
-    (or any external tool) get a single canonical 总仓 figure instead of
+    """Pool snapshot — mirrors the frontend's poolTotal() so AI assistants
+    (or any external tool) get a single canonical pool-total figure instead of
     having to merge /api/buckets + /api/summary on their side.
 
     Returned amounts are all in CNY:
-      principal_cny       本金 — what Aiden has deposited (from buckets)
+      principal_cny       what Aiden has deposited (from buckets)
       pnl_cny             total P&L = floating + realized, fx'd to CNY
-      total_cny           本金 + 盈利 — this is the 总仓 number
+      total_cny           principal + P&L — the pool total
       market_value_cny    current market value of all positions, in CNY
       cost_basis_cny      sum of (qty × avg_cost), in CNY
-      cash_remaining_cny  本金 − cost_basis, floored at 0 (dry powder)
+      cash_remaining_cny  principal − cost_basis, floored at 0 (dry powder)
     """
     holdings = query_all(
         "SELECT currency, quantity, avg_cost, last_price, realized_pnl "

@@ -11,6 +11,7 @@ def auth_client(tmp_path, monkeypatch):
     monkeypatch.setenv("PORTFOLIO_DB", str(tmp_path / "auth.db"))
     monkeypatch.delenv("ENABLE_CRON", raising=False)
     monkeypatch.setenv("API_TOKEN", "sekret")
+    monkeypatch.setenv("DEMO_MODE", "0")
 
     from app.app_factory import create_app
     app = create_app()

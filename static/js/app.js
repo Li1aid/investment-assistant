@@ -5,9 +5,10 @@ function dashboard() {
     theme: localStorage.getItem('theme') || 'dark',
     active: 'holdings',
     tabs: [
-      { id: 'holdings', label: '持仓' },
-      { id: 'watchlist', label: '自选' },
-      { id: 'transactions', label: '交易记录' },
+      { id: 'holdings', label: 'Holdings' },
+      { id: 'advice', label: 'AI Advice' },
+      { id: 'watchlist', label: 'Watchlist' },
+      { id: 'transactions', label: 'Transactions' },
     ],
     activeMarket: localStorage.getItem('activeMarket') || 'us',
     activeHoldingGroup: localStorage.getItem('activeHoldingGroup') || 'us',
@@ -17,6 +18,7 @@ function dashboard() {
     holdings: [],
     transactions: [],
     watchlist: [],
+    advice: [],
     summary: { by_currency: {}, totals: {}, total_cny: 0, fx: {} },
     pnlToday: null,
     pnlHistory: [],
@@ -79,6 +81,7 @@ function dashboard() {
         this.loadPnlHistory(),
         this.loadBuckets(),
         this.loadPoolTransactions(),
+        this.loadAdvice(),
       ]);
       // Default calendar to current Sydney month
       const syd = new Date(new Date().toLocaleString('en-US', { timeZone: 'Australia/Sydney' }));
@@ -136,7 +139,7 @@ function dashboard() {
         localStorage.removeItem('apiToken');
         if (!this._authPromise) {
           this._authPromise = Promise.resolve().then(() => {
-            const t = window.prompt('请输入访问密码（API token）:');
+            const t = window.prompt('Enter the API token:');
             if (!t || !t.trim()) return false;
             localStorage.setItem('apiToken', t.trim());
             return true;
@@ -176,6 +179,24 @@ function dashboard() {
       try { this.pnlHistory = await this.api('/api/pnl/history?limit=365'); }
       catch { this.pnlHistory = []; }
     },
+    async loadAdvice() {
+      try { this.advice = await this.api('/api/advice'); }
+      catch { this.advice = []; }
+    },
+    adviceStyle(category) {
+      return {
+        Risk: 'bg-rose-100 text-rose-700',
+        Rebalance: 'bg-amber-100 text-amber-800',
+        Cash: 'bg-emerald-100 text-emerald-700',
+        FX: 'bg-sky-100 text-sky-700',
+        Watchlist: 'bg-teal-100 text-teal-700',
+      }[category] || 'bg-slate-200 text-slate-600';
+    },
+    fmtDay(iso) {
+      if (!iso) return '';
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+    },
     async loadBuckets() {
       try { this.buckets = await this.api('/api/buckets'); }
       catch { this.buckets = []; }
@@ -214,7 +235,7 @@ function dashboard() {
       }
       return total;
     },
-    // The 资本本金 — what Aiden put in. Static, only changes when he
+    // The principal — what Aiden put in. Static, only changes when he
     // explicitly deposits / withdraws via the pool transactions UI.
     poolPrincipal() {
       const p = this.bucketFor('CNY');
@@ -231,7 +252,7 @@ function dashboard() {
       }
       return total;
     },
-    // What Aiden calls 总仓 — principal + current floating P&L, so the
+    // The pool total — principal + current floating P&L, so the
     // number on the dashboard moves with prices instead of being a flat
     // amount-deposited line.
     poolTotal() {
@@ -249,7 +270,7 @@ function dashboard() {
     },
     positionPct() {
       // Position weight against the live total (principal + P&L), so
-      // the % matches what 总仓 currently is.
+      // the % matches the current pool total.
       const t = this.poolTotal();
       return t ? this.totalPositionCny() / t * 100 : 0;
     },
@@ -274,20 +295,20 @@ function dashboard() {
       const m = this.poolTxModal;
       const raw = parseFloat(m.amount);
       if (isNaN(raw) || raw < 0) {
-        this.notify('请输入有效金额', 'err');
+        this.notify('Enter a valid amount', 'err');
         return;
       }
       try {
         if (m.kind === 'set') {
-          if (!confirm(`这会把本金设为 ¥${raw.toLocaleString()},历史交易会被替换为单条"总额重置"。继续?`)) return;
+          if (!confirm(`Set principal to ¥${raw.toLocaleString()}? Existing entries are replaced by a single "Balance reset" row.`)) return;
           await this.api('/api/buckets/CNY', {
             method: 'PUT',
             body: JSON.stringify({ total_amount: raw }),
           });
-          this.notify(`本金已设为 ¥${raw.toLocaleString()}`);
+          this.notify(`Principal set to ¥${raw.toLocaleString()}`);
         } else {
           if (raw <= 0) {
-            this.notify('请输入大于 0 的金额', 'err');
+            this.notify('Enter an amount above 0', 'err');
             return;
           }
           const signed = m.kind === 'withdraw' ? -raw : raw;
@@ -296,19 +317,19 @@ function dashboard() {
             body: JSON.stringify({ amount: signed, note: m.note || null, tx_date: m.tx_date || null }),
           });
           this.notify(m.kind === 'deposit'
-            ? `已加 ¥${raw.toLocaleString()} 入池`
-            : `已减 ¥${raw.toLocaleString()} 出池`);
+            ? `Deposited ¥${raw.toLocaleString()}`
+            : `Withdrew ¥${raw.toLocaleString()}`);
         }
         this.poolTxModal.open = false;
         await Promise.all([this.loadBuckets(), this.loadPoolTransactions()]);
       } catch (e) { this.notify(e.message, 'err'); }
     },
     async deletePoolTx(id) {
-      if (!confirm('删除这条入金/出金记录?')) return;
+      if (!confirm('Delete this pool entry?')) return;
       try {
         await this.api(`/api/buckets/CNY/transactions/${id}`, { method: 'DELETE' });
         await Promise.all([this.loadBuckets(), this.loadPoolTransactions()]);
-        this.notify('已删除');
+        this.notify('Deleted');
       } catch (e) { this.notify(e.message, 'err'); }
     },
 
@@ -318,7 +339,7 @@ function dashboard() {
       try {
         const r = await this.api('/api/prices/refresh', { method: 'POST' });
         const ok = r.items.filter(i => i.status === 'ok').length;
-        this.notify(`行情已更新 (${ok} 条)`);
+        this.notify(`Prices updated (${ok})`);
         await this.loadHoldings();
         await this.loadWatchlist();
         await this.loadSummary();
@@ -350,11 +371,11 @@ function dashboard() {
         if (isNew) {
           await this.loadTxns();
         }
-        this.notify('已保存');
+        this.notify('Saved');
       } catch (e) { this.notify(e.message, 'err'); }
     },
     async deleteHolding(id) {
-      if (!confirm('确定删除该持仓？')) return;
+      if (!confirm('Delete this holding?')) return;
       await this.api(`/api/holdings/${id}`, { method: 'DELETE' });
       await this.loadHoldings();
       await this.loadSummary();
@@ -388,18 +409,18 @@ function dashboard() {
         // if buy of a new symbol), so refresh both + summary.
         await Promise.all([this.loadTxns(), this.loadHoldings(), this.loadSummary()]);
         if (res && res.warnings && res.warnings.length) {
-          this.notify('已添加(' + res.warnings.join(';') + ')', 'warn');
+          this.notify('Added (' + res.warnings.join('; ') + ')', 'warn');
         } else {
-          this.notify('已添加');
+          this.notify('Added');
         }
       } catch (e) { this.notify(e.message, 'err'); }
     },
     async deleteTxn(id) {
-      if (!confirm('确定删除该交易？')) return;
+      if (!confirm('Delete this trade?')) return;
       const res = await this.api(`/api/transactions/${id}`, { method: 'DELETE' });
       await Promise.all([this.loadTxns(), this.loadHoldings(), this.loadSummary()]);
       if (res && res.warnings && res.warnings.length) {
-        this.notify(res.warnings.join(';'), 'warn');
+        this.notify(res.warnings.join('; '), 'warn');
       }
     },
     // Metadata-only edit — the backend PUT whitelists trade_date / name /
@@ -422,7 +443,7 @@ function dashboard() {
         });
         this.modal = null;
         await this.loadTxns();
-        this.notify('已更新');
+        this.notify('Updated');
       } catch (err) { this.notify(err.message, 'err'); }
     },
 
@@ -458,7 +479,8 @@ function dashboard() {
     },
     calMonthLabel() {
       if (!this.calMonth) return '';
-      return `${this.calMonth.year} 年 ${this.calMonth.month0 + 1} 月`;
+      return new Date(this.calMonth.year, this.calMonth.month0, 1)
+        .toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
     },
     currentWeekCells() {
       // 7 cells representing this Sydney week (Mon..Sun), each with its
@@ -632,11 +654,11 @@ function dashboard() {
         await this.api('/api/watchlist', { method: 'POST', body: JSON.stringify(this.form.watch) });
         this.modal = null;
         await this.loadWatchlist();
-        this.notify('已添加');
+        this.notify('Added');
       } catch (e) { this.notify(e.message, 'err'); }
     },
     async deleteWatch(id) {
-      if (!confirm('确定删除该自选？')) return;
+      if (!confirm('Remove from the watchlist?')) return;
       await this.api(`/api/watchlist/${id}`, { method: 'DELETE' });
       await this.loadWatchlist();
     },
@@ -652,16 +674,16 @@ function dashboard() {
         });
         await this.loadWatchlist();
       } catch (e) {
-        this.notify('更新优先级失败: ' + e.message, 'err');
+        this.notify('Could not update priority: ' + e.message, 'err');
       }
     },
     // Group watchlist rows by market — drives the sub-tab strip inside the
-    // 自选 tab. Order is fixed; unknown markets fall through at the end with
+    // Watchlist tab. Order is fixed; unknown markets fall through at the end with
     // their raw code as label.
     watchlistGroups() {
       const labels = {
-        us: '美股', cn_a: 'A 股', hk: '港股',
-        asx_pocket: '澳股', cn_fund: '场外基金', spot_gold: '现货黄金',
+        us: 'US', cn_a: 'A-shares', hk: 'Hong Kong',
+        asx_pocket: 'ASX', cn_fund: 'Funds', spot_gold: 'Gold',
       };
       const order = ['us', 'cn_a', 'hk', 'asx_pocket', 'cn_fund', 'spot_gold'];
       const buckets = {};
@@ -688,9 +710,9 @@ function dashboard() {
       this.activeMarket = m;
       localStorage.setItem('activeMarket', m);
     },
-    // Holdings split into fixed buckets: 美股 / 港股 / 其他. Bucket key is
+    // Holdings split into fixed buckets: US / Hong Kong / other. Bucket key is
     // `region || market` — `region` is a display-only override so US-listed
-    // Chinese ADRs (BABA, TCEHY, ...) show up under 港股 while their actual
+    // Chinese ADRs (BABA, TCEHY, ...) show up under Hong Kong while their actual
     // `market='us'` keeps the Yahoo price-fetch path working.
     holdingGroups() {
       const us = [], hk = [], other = [];
@@ -701,9 +723,9 @@ function dashboard() {
         else other.push(h);
       }
       const groups = [];
-      if (us.length) groups.push({ key: 'us', label: '美股', items: us });
-      if (hk.length) groups.push({ key: 'hk', label: '港股', items: hk });
-      if (other.length) groups.push({ key: 'other', label: 'A股', items: other });
+      if (us.length) groups.push({ key: 'us', label: 'US', items: us });
+      if (hk.length) groups.push({ key: 'hk', label: 'Hong Kong', items: hk });
+      if (other.length) groups.push({ key: 'other', label: 'Other markets', items: other });
       return groups;
     },
     activeHoldingItems() {
@@ -715,8 +737,8 @@ function dashboard() {
       this.activeHoldingGroup = k;
       localStorage.setItem('activeHoldingGroup', k);
     },
-    // Priority-band visuals. 1 = L3 可执行 (best), 6 = 不追高 主升浪.
-    // Colors lean green→red but band 5 is neutral (持有观察, not bad).
+    // Priority-band visuals. 1 = actionable (best), 6 = don't chase.
+    // Colors lean green→red but band 5 is neutral (hold, not bad).
     bandStyle(b) {
       return {
         1: 'bg-emerald-100 text-emerald-700',
@@ -729,8 +751,8 @@ function dashboard() {
     },
     bandLabel(b) {
       return {
-        1: '可执行', 2: '观察仓', 3: '候选',
-        4: '警示', 5: '持有', 6: '不追高',
+        1: 'Actionable', 2: 'Starter', 3: 'Candidate',
+        4: 'Caution', 5: 'Hold', 6: "Don't chase",
       }[b] || '';
     },
 
@@ -759,14 +781,14 @@ function dashboard() {
     // ---- formatters ----
     fmt(n) {
       if (n == null || isNaN(n)) return '—';
-      return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     },
-    // Unit prices (成本/现价/单价): up to 4 decimals so low-priced A股 ETF
+    // Unit prices (cost / price): up to 4 decimals so low-priced A-share ETF
     // costs like 2.0851 don't get rounded into a misleading 2.09. Floor
     // stays at 2 so US stock prices still read 318.00, not 318.0000.
     fmt4(n) {
       if (n == null || isNaN(n)) return '—';
-      return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+      return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
     },
     ccySymbol(c) {
       return { CNY: '¥', AUD: 'A$', USD: 'US$', HKD: 'HK$' }[c] || (c + ' ');
@@ -811,7 +833,7 @@ function dashboard() {
       if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(iso)) iso = iso.replace(' ', 'T') + 'Z';
       const d = new Date(iso);
       if (isNaN(d)) return s;
-      return d.toLocaleString('zh-CN', { timeZone: 'Australia/Sydney', hour12: false });
+      return d.toLocaleString('en-AU', { timeZone: 'Australia/Sydney', hour12: false });
     },
     // Minutes since a timestamp; used to color "fresh" vs "stale" prices.
     ageMins(s) {
@@ -824,17 +846,17 @@ function dashboard() {
     },
     freshness(s) {
       const m = this.ageMins(s);
-      if (m == null) return { label: '未知', cls: 'text-slate-400' };
-      if (m < 6)   return { label: '实时', cls: 'text-emerald-600' };
-      if (m < 30)  return { label: `${Math.round(m)} 分钟前`, cls: 'text-slate-500' };
-      if (m < 120) return { label: `${Math.round(m)} 分钟前`, cls: 'text-amber-600' };
-      return { label: `${Math.round(m/60)} 小时前`, cls: 'text-rose-500' };
+      if (m == null) return { label: 'unknown', cls: 'text-slate-400' };
+      if (m < 6)   return { label: 'live', cls: 'text-emerald-600' };
+      if (m < 30)  return { label: `${Math.round(m)} min ago`, cls: 'text-slate-500' };
+      if (m < 120) return { label: `${Math.round(m)} min ago`, cls: 'text-amber-600' };
+      return { label: `${Math.round(m/60)} h ago`, cls: 'text-rose-500' };
     },
     fxStr() {
       const fx = this.summary.fx || {};
       const want = ['AUDCNY', 'HKDCNY', 'USDCNY'];
       const present = want.filter(k => fx[k]);
-      if (!present.length) return '未获取';
+      if (!present.length) return 'no rates';
       return present.map(k => `${k}=${fx[k].toFixed(4)}`).join(' · ');
     },
   };

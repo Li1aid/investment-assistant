@@ -53,6 +53,7 @@ def create_app() -> Flask:
         pnl,
         search,
         buckets,
+        advice,
     )
     app.register_blueprint(meta.bp)
     app.register_blueprint(holdings.bp)
@@ -62,6 +63,7 @@ def create_app() -> Flask:
     app.register_blueprint(pnl.bp)
     app.register_blueprint(search.bp)
     app.register_blueprint(buckets.bp)
+    app.register_blueprint(advice.bp)
 
     from .views import bp as views_bp
     app.register_blueprint(views_bp)
@@ -73,8 +75,11 @@ def create_app() -> Flask:
     # Ensure DB schema exists (creates tables + runs additive migrations).
     # Important on Railway first boot where the volume is empty: without
     # this, the first request would hit "no such table" errors.
-    from .db import init_schema
+    from .db import demo_mode, init_schema
     init_schema()
+    if demo_mode():
+        from . import demo
+        demo.seed()
 
     # Start the in-process scheduler (replaces launchd cron in cloud).
     # No-ops in tests / when DISABLE_CRON=1.

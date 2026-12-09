@@ -107,13 +107,30 @@ CREATE TABLE IF NOT EXISTS pool_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   currency TEXT NOT NULL,              -- 'CNY' for now (single pool)
   amount REAL NOT NULL,                -- positive=deposit, negative=withdraw
-  note TEXT,                           -- user memo, e.g. "10月工资"
+  note TEXT,                           -- user memo, e.g. "October salary"
   tx_date TEXT NOT NULL,               -- YYYY-MM-DD (Sydney)
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pool_tx_ccy_date
   ON pool_transactions(currency, tx_date);
+
+CREATE TABLE IF NOT EXISTS ai_advice (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  advice_date TEXT NOT NULL,           -- YYYY-MM-DD
+  category TEXT NOT NULL,              -- Risk / Rebalance / Cash / FX / Watchlist / ...
+  symbol TEXT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
 """
+
+
+def demo_mode() -> bool:
+    """Demo mode (default on) serves the fictional portfolio in demo.db.
+    Set DEMO_MODE=0 to run on the real database."""
+    import os
+    return os.environ.get("DEMO_MODE", "1") != "0"
 
 
 def get_db_path() -> Path:
@@ -125,9 +142,9 @@ def get_db_path() -> Path:
     """
     import os
     env = os.environ.get("PORTFOLIO_DB")
-    if env:
-        return Path(env)
-    return Path(__file__).resolve().parent.parent / "data" / "portfolio.db"
+    path = Path(env) if env else Path(__file__).resolve().parent.parent / "data" / "portfolio.db"
+    # Demo data lives in its own file beside the real one, which stays untouched.
+    return path.with_name("demo.db") if demo_mode() else path
 
 
 def get_conn(db_path: Path | None = None) -> sqlite3.Connection:
@@ -177,13 +194,13 @@ def init_schema(db_path: Path | None = None) -> None:
         # showing the floating piece on whatever's still held).
         _ensure_column(conn, "holdings", "realized_pnl", "REAL DEFAULT 0")
         # Display-only region tag for the holdings sub-tab grouping. Lets
-        # US-listed Chinese ADRs (BABA, TCEHY, ...) show up under 港股
+        # US-listed Chinese ADRs (BABA, TCEHY, ...) show up under Hong Kong
         # without changing `market`, which still drives the price-fetch
         # routing (market='us' → Yahoo, market='hk' → Tencent quotes API).
         # NULL falls back to `market` in the UI grouping logic.
         _ensure_column(conn, "holdings", "region", "TEXT")
         # Priority band (1–6) assigned by the external Market Tracker
-        # scanner. 1 = L3 actionable, 6 = 不追高 主升浪. NULL = not
+        # scanner. 1 = L3 actionable, 6 = don't chase. NULL = not
         # scanned yet. Sortable + colored as a badge in the UI.
         _ensure_column(conn, "watchlist", "priority_band", "INTEGER")
         conn.commit()

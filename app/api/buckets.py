@@ -93,7 +93,7 @@ def set_bucket(ccy: str):
         conn.execute("DELETE FROM pool_transactions WHERE currency=?", (ccy,))
         conn.execute(
             """INSERT INTO pool_transactions (currency, amount, note, tx_date)
-               VALUES (?, ?, '总额重置', ?)""",
+               VALUES (?, ?, 'Balance reset', ?)""",
             (ccy, total, _today_sydney_iso()),
         )
         new_total = _sync_cache(conn, ccy)

@@ -38,7 +38,7 @@ Quote sources: Tencent qt · yfinance · akshare  ──►  APScheduler (every 
 ```bash
 pip3 install -r requirements.txt --break-system-packages   # akshare is large
 python3 scripts/init_db.py
-python3 scripts/seed.py        # fictional data
+python3 scripts/seed.py        # fictional demo portfolio -> data/demo.db
 ./run.sh                       # http://127.0.0.1:5180
 ```
 
@@ -58,6 +58,8 @@ templates/ static/ single-page dashboard (Alpine.js, Tailwind CDN)
 ## Deploy
 
 Copy `.env.example`, set `PORTFOLIO_DB`, `TZ`, `ENABLE_CRON` and a strong `API_TOKEN`. Every data endpoint except `/api/health` requires `Authorization: Bearer <token>` once a token is configured.
+
+Demo mode is on by default: the app serves a fictional portfolio from `demo.db`, reads and the price refresh are public, and every other write still needs the token. Set `DEMO_MODE=0` to run on the real database.
 
 ## Disclaimer
 

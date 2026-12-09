@@ -116,7 +116,7 @@ def add_transaction():
         else:  # sell
             if holding is None:
                 warnings.append(
-                    f"{symbol}: 卖出但持仓里没有该 symbol,交易已记录但持仓未变化"
+                    f"{symbol}: sold with no matching holding; the trade is recorded but holdings are unchanged"
                 )
             else:
                 old_qty = holding["quantity"] or 0
@@ -137,8 +137,8 @@ def add_transaction():
                 )
                 if old_qty - qty < -1e-6:
                     warnings.append(
-                        f"{symbol}: 卖出 {qty} 超过持仓现量 {old_qty},已置为 0;"
-                        f"如有疑义请去持仓 tab 校正"
+                        f"{symbol}: sold {qty} but only {old_qty} held; quantity set to 0. "
+                        f"Correct it in the Holdings tab if needed"
                     )
         conn.commit()
 
@@ -216,7 +216,7 @@ def delete_transaction(tid: int):
     warnings = []
     if row:
         warnings.append(
-            f"已删除 {row['side']} {row['symbol']} × {row['quantity']},"
-            f"**持仓表不会自动回滚**;如有需要请去持仓 tab 校正数量 / 成本"
+            f"Deleted {row['side']} {row['symbol']} × {row['quantity']}. "
+            f"Holdings are not rolled back; correct quantity and cost in the Holdings tab if needed"
         )
     return jsonify(ok=True, warnings=warnings)
