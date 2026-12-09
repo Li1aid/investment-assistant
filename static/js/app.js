@@ -7,6 +7,7 @@ function dashboard() {
     tabs: [
       { id: 'holdings', label: 'Holdings' },
       { id: 'advice', label: 'AI Advice' },
+      { id: 'news', label: 'News' },
       { id: 'watchlist', label: 'Watchlist' },
       { id: 'transactions', label: 'Transactions' },
     ],
@@ -19,6 +20,7 @@ function dashboard() {
     transactions: [],
     watchlist: [],
     advice: [],
+    newsSymbol: '',
     summary: { by_currency: {}, totals: {}, total_cny: 0, fx: {} },
     pnlToday: null,
     pnlHistory: [],
@@ -167,6 +169,8 @@ function dashboard() {
       const ts = this.holdings
         .map(h => h.last_price_at).filter(Boolean).sort().pop();
       this.lastUpdatedSyd = ts ? this.fmtTime(ts) : '';
+      const first = this.newsHoldings()[0];
+      if (!this.newsSymbol && first) this.newsSymbol = this.tvSymbol(first);
     },
     async loadTxns()     { this.transactions = await this.api('/api/transactions'); },
     async loadWatchlist(){ this.watchlist = await this.api('/api/watchlist'); },
@@ -178,6 +182,16 @@ function dashboard() {
     async loadPnlHistory() {
       try { this.pnlHistory = await this.api('/api/pnl/history?limit=365'); }
       catch { this.pnlHistory = []; }
+    },
+    // TradingView's embed only serves news for US stocks: Hong Kong symbols
+    // are refused outside tradingview.com and ETFs have no stories.
+    newsHoldings() {
+      return this.holdings.filter(h => h.market === 'us');
+    },
+    // TradingView symbol (EXCHANGE:TICKER). Assumes a NASDAQ listing; an NYSE
+    // name would need its own prefix.
+    tvSymbol(h) {
+      return 'NASDAQ:' + h.symbol;
     },
     async loadAdvice() {
       try { this.advice = await this.api('/api/advice'); }

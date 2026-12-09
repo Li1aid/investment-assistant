@@ -610,6 +610,8 @@ html.dark {
 }
 html.dark body::before { opacity: 0; }
 
+.news-feed { --tv-widget-background-color: transparent; max-height: 640px; overflow-y: auto; }
+
 /* Theme toggle button (masthead) */
 .theme-toggle {
   font-size: 14px;

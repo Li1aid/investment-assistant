@@ -31,6 +31,7 @@
   </script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <link rel="stylesheet" href="{{ static_v('css/app.css') }}" />
+  <script type="module" src="https://widgets.tradingview-widget.com/w/en/tv-news-feed.js"></script>
 </head>
 <body class="min-h-screen">
 
@@ -447,6 +448,23 @@
       </div>
     </template>
     <div x-show="advice.length === 0" class="text-center text-sm text-slate-400 py-8">No advice yet.</div>
+  </section>
+
+  <!-- News: TradingView's news feed widget, one US holding at a time -->
+  <section x-show="active === 'news'" class="bg-white rounded-xl border shadow-sm overflow-hidden">
+    <div class="flex flex-wrap gap-2 items-center px-4 py-3 border-b">
+      <h2 class="font-semibold mr-2">News</h2>
+      <template x-for="h in newsHoldings()" :key="h.id">
+        <button @click="newsSymbol = tvSymbol(h)"
+                class="px-2 py-0.5 rounded text-xs"
+                :class="newsSymbol === tvSymbol(h) ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'"
+                x-text="h.name"></button>
+      </template>
+    </div>
+    <div class="news-feed px-2 py-2">
+      <tv-news-feed x-show="newsSymbol" :symbol="newsSymbol" :theme="theme"
+                    news-type="all" layout-mode="flow" item-size="compact"></tv-news-feed>
+    </div>
   </section>
 
   <!-- Transactions -->
